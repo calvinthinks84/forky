@@ -1438,15 +1438,44 @@
         || parseStockLabel(item.couponDetails)
         || 'Check Stock';
 
+      const cleanCode = String(item.promoCode || '').trim();
+      const hasValidCode = cleanCode && !/^(none|n\/a|na|-|no promo code|no active promo code)$/i.test(cleanCode);
+      const getRetailerScopedCoupon = (retName, rawDetails) => {
+        const txt = String(rawDetails || '').trim();
+        if (!txt || /^(none|n\/a|na|-|no promo code|no active promo code)$/i.test(txt)) return '';
+        const baseRet = String(retName || '').split('(')[0].trim().toLowerCase();
+        const knownRetailers = ['amazon', 'walmart', 'target', 'best buy', 'costco', 'b&h', 'bhphotovideo', 'apple', 'home depot', 'lowes', "lowe's", 'williams-sonoma', 'nfm', 'nebraska furniture mart', 'michaels', 'rei', 'nordstrom', 'macys', "macy's", "sam's club", 'sams club', 'adorama', 'newegg', 'micro center', 'kohls', "kohl's"];
+        const matchesRet = (clause, ret) => ret && clause.toLowerCase().includes(ret);
+        const mentionsOtherRetailer = (clause) => knownRetailers.some(kr => kr !== baseRet && !baseRet.includes(kr) && !kr.includes(baseRet) && clause.toLowerCase().includes(kr));
+        const clauses = txt.split(/[;|]+/).map(s => s.trim()).filter(Boolean);
+        const matched = clauses.filter(c => matchesRet(c, baseRet) || (!mentionsOtherRetailer(c) && clauses.length === 1));
+        return matched.join(' · ');
+      };
+      const isCashbackForRetailer = (retName, cbSource) => {
+        const ret = String(retName || '').toLowerCase();
+        const src = String(cbSource || '').toLowerCase();
+        if (!src) return true;
+        if (/\b(prime|amazon)\b/.test(src) && !ret.includes('amazon')) return false;
+        if (/\b(circle|redcard|target)\b/.test(src) && !ret.includes('target')) return false;
+        if (/\bcostco\b/.test(src) && !ret.includes('costco')) return false;
+        if (/\bbest\s*buy\b/.test(src) && !ret.includes('best buy')) return false;
+        if (/\bwalmart\b/.test(src) && !ret.includes('walmart')) return false;
+        return true;
+      };
       if (item.retailer && Number(item.bestPrice) > 0) {
+        const scopedCoupon = getRetailerScopedCoupon(item.retailer, item.couponDetails);
+        const rowPromo = hasValidCode
+          ? (scopedCoupon && !scopedCoupon.toLowerCase().includes(cleanCode.toLowerCase()) ? `Code: ${cleanCode} · ${scopedCoupon}` : `Code: ${cleanCode}`)
+          : (scopedCoupon || 'Best tracked price');
+        const showCashback = item.cashbackPct && isCashbackForRetailer(item.retailer, item.cashbackSource);
         list.push({
           retailer: item.retailer,
           listed: Number(item.bestPrice),
-          promo: item.promoCode || item.couponDetails || 'Best tracked price',
+          promo: rowPromo,
           net: Number(item.bestPrice),
           stockStatus: bestStock,
           fulfillment: 'See retailer page',
-          perks: item.cashbackPct ? `${item.cashbackPct}% ${item.cashbackSource || 'cashback'}` : 'Synced from Forky Deals Tracker',
+          perks: showCashback ? `${item.cashbackPct}% ${item.cashbackSource || 'cashback'}` : 'Synced from Forky Deals Tracker',
           rating: `Best Deal (${fmtCurrency(item.bestPrice)})`,
           url: getDealUrl(item)
         });

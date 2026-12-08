@@ -3337,13 +3337,20 @@
       btn.classList.add('opacity-60');
       setAiModalStatus('Identifying product name, model #, specs & image (no price search)...');
 
-      const cleanSmartInput = (() => {
-        const dpMatch = raw.match(/https?:\/\/(?:www\.)?amazon\.com\/(?:[^\s?#]*\/)?(?:dp|gp\/product)\/([A-Z0-9]{10})/i);
-        if (dpMatch) {
-          return raw.replace(/https?:\/\/\S+/i, `https://www.amazon.com/dp/${dpMatch[1].toUpperCase()}`);
-        }
-        return raw;
-      })();
+      if (/https?:\/\/(?:a\.co|amzn\.to)\//i.test(raw)) {
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+        setAiModalStatus('Short Amazon links (a.co / amzn.to) cannot be resolved reliably. Please paste the full amazon.com/dp/... product URL.', true);
+        return;
+      }
+
+      const amzRegex = /https?:\/\/(?:www\.|smile\.|m\.)?amazon\.com\/(?:[^\s?#]*\/)?(?:dp|gp\/product|gp\/aw\/d)\/([A-Z0-9]{10})/i;
+      const dpMatch = raw.match(amzRegex);
+      const lockedAsin = dpMatch ? dpMatch[1].toUpperCase() : '';
+      const lockedAmazonUrl = lockedAsin ? `https://www.amazon.com/dp/${lockedAsin}` : '';
+      const cleanSmartInput = lockedAmazonUrl
+        ? raw.replace(/https?:\/\/\S+/i, lockedAmazonUrl)
+        : raw;
       const hasUrlInput = /https?:\/\/\S+/i.test(cleanSmartInput);
 
       const prompt = `Extract product metadata ONLY from this user input: "${cleanSmartInput}".
@@ -3363,21 +3370,20 @@ Return ONLY a raw JSON object with these keys:
 }`;
 
       let parsed = null;
-      const amzAsinMatch = cleanSmartInput.match(/https?:\/\/(?:www\.)?amazon\.com\/(?:[^\s?#]*\/)?(?:dp|gp\/product)\/([A-Z0-9]{10})/i);
       const authSess = typeof getAuthSession === 'function' ? getAuthSession() : null;
-      if (amzAsinMatch && authSess && authSess.token && typeof SHEET_API_URL === 'string') {
+      if (lockedAsin && authSess && authSess.token && typeof SHEET_API_URL === 'string') {
         try {
           setAiModalStatus('Looking up Amazon product metadata via SerpApi...');
-          const amzRes = await fetch(`${SHEET_API_URL}?action=amazon_lookup&asin=${encodeURIComponent(amzAsinMatch[1].toUpperCase())}&token=${encodeURIComponent(authSess.token)}`, { cache: 'no-store' });
+          const amzRes = await fetch(`${SHEET_API_URL}?action=amazon_lookup&asin=${encodeURIComponent(lockedAsin)}&token=${encodeURIComponent(authSess.token)}`, { cache: 'no-store' });
           const amzData = await amzRes.json();
           if (amzData && amzData.ok && amzData.title) {
             parsed = {
               name: amzData.title,
-              modelNumber: amzData.asin || amzAsinMatch[1].toUpperCase(),
+              modelNumber: amzData.asin || lockedAsin,
               config: '',
               tags: '',
               imageUrl: amzData.imageUrl || '',
-              url: amzData.url || `https://www.amazon.com/dp/${amzAsinMatch[1].toUpperCase()}`,
+              url: lockedAmazonUrl,
               targetPrice: null
             };
           }
@@ -3388,6 +3394,9 @@ Return ONLY a raw JSON object with these keys:
       if (!parsed && apiKey) {
         try {
           parsed = await callGeminiWithSearch(apiKey, prompt, { noSearch: !hasUrlInput });
+          if (lockedAmazonUrl && parsed) {
+            parsed.url = lockedAmazonUrl;
+          }
         } catch (err) {
           btn.disabled = false;
           btn.classList.remove('opacity-60');
@@ -3395,6 +3404,12 @@ Return ONLY a raw JSON object with these keys:
           return;
         }
       } else if (!parsed) {
+        if (lockedAmazonUrl) {
+          btn.disabled = false;
+          btn.classList.remove('opacity-60');
+          setAiModalStatus('Could not look up that Amazon ASIN automatically (sign in or add a Gemini API key in Settings, then try again).', true);
+          return;
+        }
         parsed = localSmartParse(raw);
       }
 

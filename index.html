@@ -2776,8 +2776,15 @@
         let sheetItems = [];
         try {
           const authSess = typeof getAuthSession === 'function' ? getAuthSession() : null;
-          const tokenParam = (authSess && authSess.token) ? `&token=${encodeURIComponent(authSess.token)}` : '';
-          const apiResp = await fetch(`${SHEET_WEBHOOK_URL}?t=${Date.now()}${tokenParam}`, fetchOpts);
+          const apiResp = await fetch(SHEET_WEBHOOK_URL, {
+            ...fetchOpts,
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'items',
+              token: (authSess && authSess.token) ? authSess.token : ''
+            })
+          });
           if (apiResp.ok) {
             const apiJson = await apiResp.json();
             if (apiJson && apiJson.settings) state.settings = apiJson.settings;
@@ -3376,7 +3383,16 @@ Return ONLY a raw JSON object with these keys:
       if (lockedAsin && authSess && authSess.token && typeof SHEET_API_URL === 'string') {
         try {
           setAiModalStatus('Looking up Amazon product metadata via SerpApi...');
-          const amzRes = await fetch(`${SHEET_API_URL}?action=amazon_lookup&asin=${encodeURIComponent(lockedAsin)}&token=${encodeURIComponent(authSess.token)}`, { cache: 'no-store' });
+          const amzRes = await fetch(SHEET_API_URL, {
+            method: 'POST',
+            cache: 'no-store',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'amazon_lookup',
+              asin: lockedAsin,
+              token: authSess.token
+            })
+          });
           const amzData = await amzRes.json();
           if (amzData && amzData.ok && amzData.title) {
             parsed = {

@@ -849,8 +849,15 @@
       const fetchOpts = _travelSyncAbort ? { cache: 'no-store', signal: _travelSyncAbort.signal } : { cache: 'no-store' };
       try {
         const sess = getAuthSession();
-        const tokenParam = (sess && sess.token) ? `&token=${encodeURIComponent(sess.token)}` : '';
-        const res = await fetch(`${SHEET_WEBHOOK_URL}?action=travel_items${tokenParam}&t=${Date.now()}`, fetchOpts);
+        const res = await fetch(SHEET_WEBHOOK_URL, {
+          ...fetchOpts,
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'travel_items',
+            token: (sess && sess.token) ? sess.token : ''
+          })
+        });
         const data = await res.json();
         if (startSeq !== _travelMutationSeq) return;
         if (data && data.settings) state.settings = data.settings;

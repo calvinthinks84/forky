@@ -654,7 +654,7 @@
           <img src="logo.png?v=6" alt="Forky" class="h-11 w-11 rounded-xl object-cover shadow" />
           <div>
             <h2 class="text-[20px] font-bold text-slate-900">Sign in to Forky Travels</h2>
-            <p id="auth-subtitle" class="text-[14px] text-slate-500">Read-only browsing is open; sign in with Google to queue, edit, or sync</p>
+            <p id="auth-subtitle" class="text-[14px] text-slate-500">Sign in with Google to view, queue, edit, or sync your trips</p>
           </div>
         </div>
         <button id="close-auth-overlay" type="button" title="Continue read-only" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
@@ -860,6 +860,10 @@
         });
         const data = await res.json();
         if (startSeq !== _travelMutationSeq) return;
+        if (data && data.ok === false && /auth/i.test(String(data.error || ''))) {
+          if (badge) badge.textContent = 'Sign in required';
+          return;
+        }
         if (data && data.settings) state.settings = data.settings;
         if (data.ok && Array.isArray(data.trips)) {
           state.trips = data.trips.map(t => {
@@ -2264,7 +2268,7 @@ Return ONLY valid JSON:
       const overlay = document.getElementById('auth-overlay');
       const sub = document.getElementById('auth-subtitle');
       const err = document.getElementById('auth-error');
-      if (sub) sub.textContent = reason ? `Sign in with Google required to ${reason}` : 'Read-only browsing is open; sign in with Google to queue, edit, or sync';
+      if (sub) sub.textContent = reason ? `Sign in with Google required to ${reason}` : 'Sign in with Google to view, queue, edit, or sync your trips';
       if (err) { err.textContent = ''; err.classList.add('hidden'); }
       overlay.classList.remove('hidden');
       overlay.classList.add('flex');
